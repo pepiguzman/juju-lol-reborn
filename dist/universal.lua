@@ -98,13 +98,21 @@ local dirtyFull = {}
 local dirtyKeys = {}
 local pendingImages = {}
 local boundsCache = {}
+local boundsCount = 0
 
 local function measure(p)
     local key = p.Text .. "\0" .. tostring(p.Size) .. "\0" .. tostring(p.Font)
     local bounds = boundsCache[key]
     if not bounds then
         bounds = TextService:GetTextSize(p.Text, p.Size, FONTS[p.Font] or Enum.Font.GothamMedium, Vector2.new(100000, 100000))
+
+        if boundsCount >= 2000 then
+            boundsCache = {}
+            boundsCount = 0
+        end
+
         boundsCache[key] = bounds
+        boundsCount = boundsCount + 1
     end
     return bounds
 end
@@ -3610,6 +3618,7 @@ do
 
                             list_frame["Position"] = new_position
                             flags[flag] = {new_position_x, new_position_y}
+                            do local mark = menu["mark_dirty"]; if mark then mark() end end
                         end)
 
                         break
@@ -5911,6 +5920,7 @@ do
         tween(drawings["checkmark"], {Transparency = value and 0.5 or 0}, exponential, out, 0.2)
 
         flags[self["toggle_flag"]] = value
+        if not just_keybind then do local mark = menu["mark_dirty"]; if mark then mark() end end end
         self["on_toggle_change"]:Fire(value)
     end
 
@@ -5940,17 +5950,20 @@ do
         end
 
         flags[self["slider_flag"]] = value
+        if not just_keybind then do local mark = menu["mark_dirty"]; if mark then mark() end end end
         self["on_slider_change"]:Fire(value)
     end
 
     function element:set_textbox(value)
         flags[self["textbox_flag"]] = value
+        do local mark = menu["mark_dirty"]; if mark then mark() end end
         self["drawings"]["textbox_text"]["Text"] = value == nil and "..." or value == "" and "..." or value
         self["on_textbox_change"]:Fire(value)
     end
 
     function element:set_colorpicker(value)
         flags[self["color_flag"]] = value
+        do local mark = menu["mark_dirty"]; if mark then mark() end end
         self["drawings"]["colorpicker_fill"]["Color"] = value
 
         self["on_color_change"]:Fire(value)
@@ -5958,6 +5971,7 @@ do
 
     function element:set_colorpicker_transparency(value)
         flags[self["transparency_flag"]] = value
+        do local mark = menu["mark_dirty"]; if mark then mark() end end
         self["drawings"]["colorpicker_fill"]["Transparency"] = -value+1
 
         self["on_transparency_change"]:Fire(value)
@@ -6020,6 +6034,7 @@ do
         end
 
         flags[self["dropdown_flag"]] = value
+        if not just_keybind then do local mark = menu["mark_dirty"]; if mark then mark() end end end
 
         if not no_fire then
             self["on_dropdown_change"]:Fire(value)
@@ -6093,6 +6108,7 @@ do
 
         if flag then
             flags[flag] = value
+            do local mark = menu["mark_dirty"]; if mark then mark() end end
         end
 
         self["on_key_change"]:Fire(value)
@@ -7300,6 +7316,33 @@ do
                 menu["hide_on_load"] = bool
                 menu["saved"] = true
             end)
+
+            do
+                local autosave_path = "juju.lol reborn/autosave.dat"
+                local enabled = true
+
+                pcall(function()
+                    if isfile(autosave_path) and readfile(autosave_path) == "off" then
+                        enabled = false
+                    end
+                end)
+
+                menu["auto_save"] = enabled
+
+                menu_references["auto_save"] = settings_section:create_element({
+                    ["name"] = "auto save",
+                }, {
+                    ["toggle"] = {
+                        ["default"] = enabled,
+                        ["flag"] = "!auto_save"
+                    }
+                })
+
+                create_connection(menu_references["auto_save"]["on_toggle_change"], function(bool)
+                    menu["auto_save"] = bool
+                    pcall(writefile, autosave_path, bool and "on" or "off")
+                end)
+            end
 
             settings_section:create_element({
                 ["name"] = "custom kick screen",
@@ -29146,6 +29189,7 @@ do
             end
 
             flags[flag] = value
+            do local mark = menu["mark_dirty"]; if mark then mark() end end
         end),
         get_flag = LPH_NO_VIRTUALIZE(function(flag)
             if flag == "author" or flag == "date" or flag == "loaded_addons" or flag == nil then
@@ -29780,5 +29824,120 @@ do
     if autoload and isfile("juju.lol reborn/configs/"..autoload..".cfg") then
         spawn(menu["load_config"], autoload)
         menu["new_notification"]("autoloaded config "..autoload, 1)
+    elseif menu["auto_save"] and isfile("juju.lol reborn/configs/autosave.cfg") then
+        spawn(menu["load_config"], "autosave")
+        menu["new_notification"]("restored autosave", 1)
+    end
+
+    -- > ( auto save )
+
+    do
+        local name = "autosave"
+        local settle_time = 5
+        local quiet_time = 3
+
+        local env = getgenv()
+        local alive = true
+        local started = false
+        local pending = false
+        local last_change = 0
+        local last_state = nil
+
+        local function snapshot()
+            local keys = {}
+
+            for flag in flags do
+                if type(flag) == "string" and flag:sub(1, 1) ~= "!" then
+                    keys[#keys + 1] = flag
+                end
+            end
+
+            table.sort(keys)
+
+            local parts = {}
+
+            for i = 1, #keys do
+                local value = flags[keys[i]]
+                local kind = typeof(value)
+                local text
+
+                if kind == "EnumItem" then
+                    text = value["Name"]
+                elseif kind == "table" then
+                    local ok, encoded = pcall(http_service["JSONEncode"], http_service, value)
+                    text = ok and encoded or tostring(value)
+                else
+                    text = tostring(value)
+                end
+
+                parts[i] = keys[i] .. "=" .. text
+            end
+
+            return table.concat(parts, "\n")
+        end
+
+        local function save()
+            return pcall(menu["save_config"], name)
+        end
+
+        -- Called by the flag writers (menu elements, set_flag, hud drag). It only records the time of the change
+        -- and starts one waiter; the snapshot and the file write happen once, after the changes stop.
+        menu["mark_dirty"] = function()
+            if not started or not alive or not menu["auto_save"] then
+                return
+            end
+
+            last_change = clock()
+
+            if pending then
+                return
+            end
+
+            pending = true
+
+            spawn(function()
+                while alive and clock() - last_change < quiet_time do
+                    wait(math.max(0.1, quiet_time - (clock() - last_change)))
+                end
+
+                pending = false
+
+                if not alive or not menu["auto_save"] then
+                    return
+                end
+
+                local state = snapshot()
+
+                if state ~= last_state and save() then
+                    last_state = state
+                end
+            end)
+        end
+
+        local previous_unload = env["_JUJU"]
+
+        if previous_unload then
+            env["_JUJU"] = function()
+                alive = false
+                menu["mark_dirty"] = nil
+
+                if started and menu["auto_save"] then
+                    save()
+                end
+
+                previous_unload()
+            end
+        end
+
+        spawn(function()
+            wait(settle_time)
+
+            if not alive then
+                return
+            end
+
+            last_state = snapshot()
+            started = true
+        end)
     end
 end
