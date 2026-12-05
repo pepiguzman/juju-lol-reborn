@@ -10624,6 +10624,7 @@ local game_data = nil; game_data = {
                 extra:create_element({["name"] = "auto claim rewards"}, {["toggle"] = {["flag"] = "hs_claim"}})
                 extra:create_element({["name"] = "auto play"}, {["toggle"] = {["flag"] = "hs_play"}})
                 extra:create_element({["name"] = "anti afk"}, {["toggle"] = {["flag"] = "hs_afk"}})
+                extra:create_element({["name"] = "third person view"}, {["toggle"] = {["flag"] = "hs_thirdperson"}})
 
                 local admin = extra:create_element({["name"] = "admin checker"}, {["toggle"] = {["flag"] = "hs_admin", ["default"] = true}, ["info"] = {}})
                 local admin_settings = admin:create_settings()
@@ -11737,6 +11738,10 @@ local game_data = nil; game_data = {
 
                         if flags["hs_fov_changer"] then
                             camera["FieldOfView"] = flags["hs_fov_value"]
+                        end
+
+                        if flags["hs_thirdperson"] then
+                            local_player["CameraMode"] = Enum["CameraMode"]["Classic"]
                         end
 
                         local drawn = {}
