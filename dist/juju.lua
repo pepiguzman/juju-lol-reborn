@@ -11805,25 +11805,6 @@ local game_data = nil; game_data = {
                                     end
                                 end
                             end
-                        elseif flags["hs_aimlock_move"] then
-                            local model = my_model()
-                            local target = pick(false)
-
-                            if model and target then
-                                local root = find_first_child(model, "HumanoidRootPart")
-                                local humanoid = find_first_child(model, "Humanoid")
-
-                                if root and humanoid then
-                                    local dist = flags["hs_aimlock_dist"] or 25
-                                    local direction = target["Position"] - root["Position"]
-                                    direction = Vector3["new"](direction["X"], 0, direction["Z"])
-
-                                    if direction["Magnitude"] <= dist and direction["Magnitude"] > 0.5 then
-                                        humanoid["Move"](humanoid, direction["Unit"], false)
-                                    end
-                                end
-                            end
-                        end
                         end)
                     end)
                 end
