@@ -10523,43 +10523,146 @@ local game_data = nil; game_data = {
         ["do_reload"] = function()
         end,
         ["init"] = function()
-            local admin_staff = {}
-            local admin_status_element = nil
-            local knife_ui = {}
+                local admin_staff = {}
+                local admin_status_element = nil
+                local knife_ui = {}
+                local admin_cache = {}
 
-            local function refresh_admin_status()
-                local element = admin_status_element
+                local admin_groups = {}
+                local admin_whitelist = {}
+                local admin_denylist = {}
 
-                if not element then
-                    return
+                local function is_admin_role(role_name)
+                    if type(role_name) ~= "string" then return false end
+                    local lower = role_name:lower()
+                    for _, kw in ipairs({"admin", "mod", "staff", "dev", "founder", "owner", "supervis", "manager", "management", "executive", "president", "chairman", "chairwoman", "chairperson", "director", "moderator", "mods", "admins"}) do
+                        if lower:find(kw, 1, true) then return true end
+                    end
+                    return false
                 end
 
-                local text = "off"
-                local color = menu["colors"]["inactive_text"]
+                local function scan_player_attributes(player)
+                    local found = {}
+                    local ok, attrs = pcall(function() return player:GetAttributes() end)
+                    if not ok then return found end
+                    for name, value in pairs(attrs) do
+                        local lower = tostring(name):lower()
+                        if lower:find("admin") or lower:find("mod") or lower:find("staff") or lower:find("dev") or lower:find("owner") or lower:find("founder") then
+                            if value == true or (type(value) == "number" and value >= 1) then
+                                found[name] = value
+                            end
+                        end
+                    end
+                    return found
+                end
 
-                if flags["hs_admin"] then
-                    local minimum = flags["hs_admin_rank"] or 2
-                    local count = 0
+                local function check_player_rank(player, group_id)
+                    local ok, rank = pcall(player.GetRankInGroup, player, group_id)
+                    if not ok then
+                        local err = tostring(rank or "")
+                        if err:find("429") or err:find("Too Many Requests") or err:find("Timeout") then
+                            task.delay(4, function()
+                                if player and player.Parent then
+                                    check_player_rank(player, group_id)
+                                end
+                            end)
+                        end
+                        return nil
+                    end
+                    return rank
+                end
 
-                    for player, rank in admin_staff do
-                        if player["Parent"] and rank >= minimum then
-                            count += 1
+                local function notify_admin(player, source, rank_val, role_name)
+                    if admin_staff[player] then return end
+                    admin_staff[player] = rank_val or math.huge
+                    admin_cache[player.UserId] = true
+                    refresh_admin_status()
+
+                    if flags["hs_admin"] then
+                        local msg = "staff in server: " .. player["Name"]
+                        if source then msg = msg .. " (" .. source .. ")" end
+                        if role_name then msg = msg .. " [" .. role_name .. "]" end
+                        new_notification(msg, 3)
+                    end
+                end
+
+                local function check_player(player)
+                    if not player or player == local_player then return end
+                    if admin_cache[player.UserId] then return end
+
+                    task.spawn(function()
+                        task.wait(0.5)
+
+                        if admin_whitelist[player.UserId] then
+                            notify_admin(player, "whitelisted user", math.huge, "whitelisted")
+                            return
+                        end
+
+                        if admin_denylist[player.UserId] then return end
+
+                        if player.UserId == creator_id then
+                            notify_admin(player, "game owner", math.huge, "owner")
+                            return
+                        end
+
+                        for gid in pairs(admin_groups) do
+                            local rank = check_player_rank(player, gid)
+                            if rank and type(rank) == "number" and rank >= 1 then
+                                local ok_role, role = pcall(player.GetRoleInGroup, player, gid)
+                                local role_name = ok_role and role or ""
+
+                                if rank >= (flags["hs_admin_rank"] or 200) or is_admin_role(role_name) then
+                                    notify_admin(player, "group rank " .. rank, rank, role_name)
+                                    return
+                                end
+                            end
+                        end
+
+                        if not is_group then return end
+
+                        local attrs = scan_player_attributes(player)
+                        if next(attrs) then
+                            notify_admin(player, "admin attribute", math.huge, table.concat(keys_of(attrs), ","))
+                            return
+                        end
+                    end)
+                end
+
+                local function keys_of(tbl)
+                    local keys = {}
+                    for k in pairs(tbl) do table.insert(keys, k) end
+                    return keys
+                end
+
+                local function refresh_admin_status()
+                    local element = admin_status_element
+                    if not element then return end
+
+                    local text = "off"
+                    local color = menu["colors"]["inactive_text"]
+
+                    if flags["hs_admin"] then
+                        local minimum = flags["hs_admin_rank"] or 2
+                        local count = 0
+
+                        for player, rank in pairs(admin_staff) do
+                            if player and player["Parent"] and rank >= minimum then
+                                count += 1
+                            end
+                        end
+
+                        text = tostring(count)
+
+                        if count > 0 then
+                            color = Color3["fromRGB"](255, 80, 80)
                         end
                     end
 
-                    text = tostring(count)
-
-                    if count > 0 then
-                        color = Color3["fromRGB"](255, 80, 80)
-                    end
+                    local info_text = element["drawings"]["info_text"]
+                    element:set_info("Text", text)
+                    element:set_info("Color", color)
+                    info_text["Position"] = UDim2["new"](1, -info_text["TextBounds"]["X"] - 16, 0, -1)
                 end
-
-                local info_text = element["drawings"]["info_text"]
-
-                element:set_info("Text", text)
-                element:set_info("Color", color)
-                info_text["Position"] = UDim2["new"](1, -info_text["TextBounds"]["X"] - 16, 0, -1)
-            end
 
             do
                 local main = menu["groups"]["main"]
@@ -10631,7 +10734,40 @@ local game_data = nil; game_data = {
 
                 admin_settings:create_element({["name"] = "kick if moderator joins"}, {["toggle"] = {["flag"] = "hs_admin_kick", ["default"] = false}})
 
-                local admin_rank = admin_settings:create_element({["name"] = "min group rank"}, {["slider"] = {["flag"] = "hs_admin_rank", ["min"] = 1, ["max"] = 255, ["default"] = 2}})
+                local admin_rank = admin_settings:create_element({["name"] = "min group rank"}, {["slider"] = {["flag"] = "hs_admin_rank", ["min"] = 1, ["max"] = 255, ["default"] = 200}})
+
+                admin_settings:create_element({["name"] = "custom group ids"}, {["textbox"] = {["flag"] = "hs_admin_groups", ["default"] = "", ["placeholder"] = "comma separated group IDs"}})
+
+                admin_settings:create_element({["name"] = "log all player attrs"}, {["button"] = {["callback"] = function()
+                    spawn(function()
+                        local players_service = cloneref(game:GetService("Players"))
+                        local out = {}
+
+                        for _, player in players_service:GetPlayers() do
+                            if player ~= local_player then
+                                local attrs = player:GetAttributes()
+                                local parts = {}
+
+                                for name, value in pairs(attrs) do
+                                    parts[#parts + 1] = tostring(name) .. " = " .. tostring(value)
+                                end
+
+                                if #parts > 0 then
+                                    out[#out + 1] = player["Name"] .. ":\n  " .. table.concat(parts, "\n  ")
+                                end
+                            end
+                        end
+
+                        local content = table.concat(out, "\n\n")
+                        local ok = pcall(writefile, "juju.lol reborn/admin_debug.txt", content)
+
+                        new_notification(ok and "admin debug saved and copied to clipboard" or "admin debug failed", 2)
+
+                        if ok and setclipboard then
+                            pcall(setclipboard, content)
+                        end
+                    end)
+                end}})
 
                 admin_status_element = admin
 
@@ -10666,38 +10802,60 @@ local game_data = nil; game_data = {
                 local is_group = game["CreatorType"] == Enum["CreatorType"]["Group"]
                 local checked = {}
 
-                local function check(player)
-                    if checked[player] or player == local_player then
-                        return
+                local function reload_groups()
+                    admin_groups = {}
+                    local groups_str = flags["hs_admin_groups"] or ""
+                    for gid in groups_str:gmatch("%d+") do
+                        local num = tonumber(gid)
+                        if num then admin_groups[num] = true end
                     end
+                    if is_group and creator_id then
+                        admin_groups[creator_id] = true
+                    end
+                end
+
+                reload_groups()
+
+                local function check(player)
+                    if not player or player == local_player then return end
+                    if admin_cache[player.UserId] then return end
 
                     checked[player] = true
 
-                    spawn(function()
-                        if not is_group then
-                            if player["UserId"] == creator_id then
-                                admin_staff[player] = math.huge
-                                refresh_admin_status()
+                    task.spawn(function()
+                        task.wait(0.5)
 
-                                if flags["hs_admin"] then
-                                    new_notification("game owner joined: " .. player["Name"], 1)
-                                end
-                            end
-
+                        if admin_whitelist[player.UserId] then
+                            notify_admin(player, "whitelisted user", math.huge, "whitelisted")
                             return
                         end
 
-                        local ok, rank = pcall(player["GetRankInGroup"], player, creator_id)
+                        if admin_denylist[player.UserId] then return end
 
-                        if ok and type(rank) == "number" and rank >= 1 then
-                            admin_staff[player] = rank
-                            refresh_admin_status()
+                        if player.UserId == creator_id then
+                            notify_admin(player, "game owner", math.huge, "owner")
+                            return
+                        end
 
-                            if rank >= (flags["hs_admin_rank"] or 2) and flags["hs_admin"] then
-                                local role_ok, role = pcall(player["GetRoleInGroup"], player, creator_id)
+                        for gid in pairs(admin_groups) do
+                            local rank = check_player_rank(player, gid)
+                            if rank and type(rank) == "number" and rank >= 1 then
+                                local ok_role, role = pcall(player.GetRoleInGroup, player, gid)
+                                local role_name = ok_role and role or ""
 
-                                new_notification("staff in server: " .. player["Name"] .. " (" .. (role_ok and role or ("rank " .. rank)) .. ")", 1)
+                                if rank >= (flags["hs_admin_rank"] or 200) or is_admin_role(role_name) then
+                                    notify_admin(player, "group rank " .. rank, rank, role_name)
+                                    return
+                                end
                             end
+                        end
+
+                        if not is_group then return end
+
+                        local attrs = scan_player_attributes(player)
+                        if next(attrs) then
+                            notify_admin(player, "admin attribute", math.huge, table.concat(keys_of(attrs), ","))
+                            return
                         end
                     end)
                 end
@@ -10710,6 +10868,7 @@ local game_data = nil; game_data = {
 
                 create_connection(players_service["PlayerRemoving"], function(player)
                     admin_staff[player] = nil
+                    admin_cache[player.UserId] = nil
                     checked[player] = nil
                     refresh_admin_status()
                 end)
@@ -12056,12 +12215,28 @@ local game_data = nil; game_data = {
                     local warned = {}
 
                     local function check(player)
-                        if player ~= local_player and player:GetAttribute("CanAccessAdminPanel") and not warned[player] then
-                            warned[player] = true
-                            admin_staff[player] = math.huge
-                            refresh_admin_status()
+                        if player == local_player or warned[player] then return end
 
-                            new_notification("moderator in server: " .. player["Name"], 3)
+                        local is_admin = false
+
+                        if player:GetAttribute("CanAccessAdminPanel") then
+                            is_admin = true
+                        end
+
+                        if not is_admin then
+                            for attr_name, attr_value in pairs(player:GetAttributes()) do
+                                local name_lower = tostring(attr_name):lower()
+
+                                if (name_lower:find("admin") or name_lower:find("mod") or name_lower:find("staff")) and (attr_value == true or (type(attr_value) == "number" and attr_value >= 1)) then
+                                    is_admin = true
+                                    break
+                                end
+                            end
+                        end
+
+                        if is_admin then
+                            warned[player] = true
+                            notify_admin(player, "admin attribute", math.huge, "CanAccessAdminPanel")
 
                             if flags["hs_admin_kick"] then
                                 wait(0.5)
