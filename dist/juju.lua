@@ -10677,6 +10677,7 @@ local game_data = nil; game_data = {
 
                 aim:create_element({["name"] = "silent aim"}, {["toggle"] = {["flag"] = "hs_silent"}})
                 aim:create_element({["name"] = "aim lock (hold right click)"}, {["toggle"] = {["flag"] = "hs_lock"}})
+                aim:create_element({["name"] = "aimlock touch (mobile)"}, {["toggle"] = {["flag"] = "hs_aimlock_touch", ["default"] = false}})
                 aim:create_element({["name"] = "aimlock"}, {["toggle"] = {["flag"] = "hs_aimlock_move", ["default"] = false}})
                 aim:create_element({["name"] = "aimlock distance"}, {["slider"] = {["flag"] = "hs_aimlock_dist", ["min"] = 1, ["max"] = 50, ["suffix"] = " studs", ["default"] = 25}})
                 aim:create_element({["name"] = "rage mode (ignore circle)"}, {["toggle"] = {["flag"] = "hs_rage"}})
@@ -12011,7 +12012,10 @@ local game_data = nil; game_data = {
                             end
                         end
 
-                        if flags["hs_aimlock_move"] then
+                        local is_mobile = getgenv()["JUJU_UI"]["on"]
+                        local aimlock_active = flags["hs_aimlock_move"] and (is_mobile and flags["hs_aimlock_touch"] or flags["hs_lock"] and input_service:IsMouseButtonPressed(Enum["UserInputType"]["MouseButton2"]))
+
+                        if aimlock_active then
                             local target = pick(false)
 
                             if target then
@@ -12031,7 +12035,7 @@ local game_data = nil; game_data = {
                                         end
                                     end
 
-                                    if getgenv()["JUJU_UI"]["on"] then
+                                    if is_mobile then
                                         local camPos = camera["CFrame"]["Position"]
                                         local targetPos = target["Position"]
                                         camera["CFrame"] = CFrame["new"](camPos, targetPos)
