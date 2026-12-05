@@ -11807,11 +11807,10 @@ local game_data = nil; game_data = {
                                         if direction["Magnitude"] <= dist and direction["Magnitude"] > 0.5 then
                                             humanoid["Move"](humanoid, direction["Unit"], false)
                                         end
-                                    end
                                 end
                             end
+                        end
                         end)
-                    end)
                 end
 
                 do
