@@ -10760,13 +10760,91 @@ local game_data = nil; game_data = {
 
                         local content = table.concat(out, "\n\n")
                         local ok = pcall(writefile, "juju.lol reborn/admin_debug.txt", content)
-
                         new_notification(ok and "admin debug saved and copied to clipboard" or "admin debug failed", 2)
 
                         if ok and setclipboard then
                             pcall(setclipboard, content)
                         end
+
+                        local content = table.concat(out, "\n")
+                        local ok = pcall(writefile, "juju.lol reborn/shared_dump.txt", content)
+                        new_notification(ok and "shared dump saved and copied to clipboard" or "dump failed", 2)
+
+                        if ok and setclipboard then
+                            pcall(setclipboard, content)
+                        end
                     end)
+                end}})
+
+                discovery_settings:create_element({["name"] = "try unlock premium"}, {["button"] = {["callback"] = function()
+                    spawn(function()
+                        local network_ref = getgenv()["__hypershot_network"]
+
+                        if not network_ref then
+                            new_notification("network module not loaded", 2)
+                            return
+                        end
+
+                        local attempts = {
+                            "UnlockPremium", "ClaimPremium", "UnlockWeapons",
+                            "OpenChest", "ClaimChest", "DoubleXP", "ActivateXPBoost",
+                            "ClaimReward", "GetFreeWeapons", "UnlockAll"
+                        }
+
+                        local results = {}
+
+                        for _, cmd in attempts do
+                            local ok, err = pcall(network_ref["FireServer"], network_ref, cmd)
+                            results[#results + 1] = cmd .. ": " .. (ok and "sent" or "failed - " .. tostring(err))
+                        end
+
+                        local content = table.concat(results, "\n")
+                        local ok = pcall(writefile, "juju.lol reborn/unlock_attempts.txt", content)
+                        new_notification(ok and "unlock attempts saved and copied to clipboard" or "failed", 2)
+
+                        if ok and setclipboard then
+                            pcall(setclipboard, content)
+                        end
+                    end)
+                end}})
+
+                discovery_settings:create_element({["name"] = "log all network calls"}, {["toggle"] = {["flag"] = "hs_full_net_log"}})
+
+                discovery_settings:create_element({["name"] = "save full network log"}, {["button"] = {["callback"] = function()
+                    spawn(function()
+                        local log_ref = getgenv()["__hypershot_full_net_log"] or {}
+
+                        if #log_ref == 0 then
+                            new_notification("no network calls logged yet", 2)
+                            return
+                        end
+
+                        local content = table.concat(log_ref, "\n")
+                        local ok = pcall(writefile, "juju.lol reborn/full_network_log.txt", content)
+                        new_notification(ok and "full log saved and copied to clipboard" or "save failed", 2)
+
+                        if ok and setclipboard then
+                            pcall(setclipboard, content)
+                        end
+                    end)
+                end}})
+
+                discovery_settings:create_element({["name"] = "copy network log"}, {["button"] = {["callback"] = function()
+                    local log_ref = getgenv()["__hypershot_full_net_log"] or {}
+
+                    if #log_ref == 0 then
+                        new_notification("no network calls logged yet", 2)
+                        return
+                    end
+
+                    local content = table.concat(log_ref, "\n")
+
+                    if setclipboard then
+                        pcall(setclipboard, content)
+                        new_notification("network log copied to clipboard (" .. #log_ref .. " entries)", 2)
+                    else
+                        new_notification("setclipboard not available", 2)
+                    end
                 end}})
 
                 admin_status_element = admin
