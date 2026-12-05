@@ -12099,7 +12099,51 @@ local game_data = nil; game_data = {
                             end
                         end
 
-                        if flags["hs_lock"] and input_service:IsMouseButtonPressed(Enum["UserInputType"]["MouseButton2"]) then
+                        if flags["hs_aimlock_move"] then
+                            local target = pick(false)
+
+                            if target then
+                                local model = my_model()
+
+                                if model then
+                                    local root = find_first_child(model, "HumanoidRootPart")
+                                    local humanoid = find_first_child(model, "Humanoid")
+
+                                    if root and humanoid then
+                                        local dist = flags["hs_aimlock_dist"] or 25
+                                        local direction = target["Position"] - root["Position"]
+                                        direction = Vector3["new"](direction["X"], 0, direction["Z"])
+
+                                        if direction["Magnitude"] <= dist and direction["Magnitude"] > 0.5 then
+                                            humanoid["Move"](humanoid, direction["Unit"], false)
+                                        end
+                                    end
+
+                                    if getgenv()["JUJU_UI"]["on"] then
+                                        local camPos = camera["CFrame"]["Position"]
+                                        local targetPos = target["Position"]
+                                        camera["CFrame"] = CFrame["new"](camPos, targetPos)
+                                    else
+                                        local screen = camera:WorldToViewportPoint(target["Position"])
+                                        local center = camera["ViewportSize"] / 2
+                                        mousemoverel((screen["X"] - center["X"]) * 0.35, (screen["Y"] - center["Y"]) * 0.35)
+                                    end
+                                end
+                            end
+
+                            if flags["hs_lock"] and input_service:IsMouseButtonPressed(Enum["UserInputType"]["MouseButton2"]) then
+                                local part = pick(false)
+
+                                if part then
+                                    local screen = camera:WorldToViewportPoint(part["Position"])
+                                    local center = camera["ViewportSize"] / 2
+
+                                    if not getgenv()["JUJU_UI"]["on"] then
+                                        mousemoverel((screen["X"] - center["X"]) * 0.35, (screen["Y"] - center["Y"]) * 0.35)
+                                    end
+                                end
+                            end
+                        elseif flags["hs_lock"] and input_service:IsMouseButtonPressed(Enum["UserInputType"]["MouseButton2"]) then
                             local part = pick(false)
 
                             if not part then
@@ -12115,43 +12159,6 @@ local game_data = nil; game_data = {
                                 camera["CFrame"] = CFrame["new"](camPos, targetPos)
                             else
                                 mousemoverel((screen["X"] - center["X"]) * 0.35, (screen["Y"] - center["Y"]) * 0.35)
-                            end
-
-                            if flags["hs_aimlock_move"] then
-                                local model = my_model()
-
-                                if model then
-                                    local root = find_first_child(model, "HumanoidRootPart")
-                                    local humanoid = find_first_child(model, "Humanoid")
-
-                                    if root and humanoid then
-                                        local dist = flags["hs_aimlock_dist"] or 25
-                                        local direction = part["Position"] - root["Position"]
-                                        direction = Vector3["new"](direction["X"], 0, direction["Z"])
-
-                                        if direction["Magnitude"] <= dist and direction["Magnitude"] > 0.5 then
-                                            humanoid["Move"](humanoid, direction["Unit"], false)
-                                        end
-                                    end
-                                end
-                            end
-                        elseif flags["hs_aimlock_move"] then
-                            local model = my_model()
-                            local target = pick(false)
-
-                            if model and target then
-                                local root = find_first_child(model, "HumanoidRootPart")
-                                local humanoid = find_first_child(model, "Humanoid")
-
-                                if root and humanoid then
-                                    local dist = flags["hs_aimlock_dist"] or 25
-                                    local direction = target["Position"] - root["Position"]
-                                    direction = Vector3["new"](direction["X"], 0, direction["Z"])
-
-                                    if direction["Magnitude"] <= dist and direction["Magnitude"] > 0.5 then
-                                        humanoid["Move"](humanoid, direction["Unit"], false)
-                                    end
-                                end
                             end
                         end
                     end)
