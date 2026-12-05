@@ -10681,7 +10681,6 @@ local game_data = nil; game_data = {
                 aim:create_element({["name"] = "aimlock"}, {["toggle"] = {["flag"] = "hs_aimlock_move", ["default"] = false}})
                 aim:create_element({["name"] = "aimlock distance"}, {["slider"] = {["flag"] = "hs_aimlock_dist", ["min"] = 1, ["max"] = 50, ["suffix"] = " studs", ["default"] = 25}})
                 aim:create_element({["name"] = "rage mode (ignore circle)"}, {["toggle"] = {["flag"] = "hs_rage"}})
-                aim:create_element({["name"] = "friendly fire"}, {["toggle"] = {["flag"] = "hs_ff"}})
                 aim:create_element({["name"] = "aim at"}, {["dropdown"] = {["flag"] = "hs_bone", ["options"] = {"head", "chest", "closest", "random"}, ["default"] = {"head"}, ["multi"] = false, ["requires_one"] = true}})
                 aim:create_element({["name"] = "aim circle size"}, {["slider"] = {["flag"] = "hs_fov", ["min"] = 0, ["min_text"] = "dot", ["max"] = 600, ["default"] = 15}})
                 aim:create_element({["name"] = "show circle"}, {["toggle"] = {["flag"] = "hs_circle", ["default"] = true}})
